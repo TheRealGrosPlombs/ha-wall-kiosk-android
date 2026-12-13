@@ -26,9 +26,11 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -43,15 +45,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private val mainHandler = Handler(Looper.getMainLooper())
     private var isKioskUnlocked = false
+    private var activeCornerId = -1
     private var cornerTapCount = 0
     private var lastCornerTapMs = 0L
 
     companion object {
         private const val PREFS_NAME = "wallkiosk_prefs"
         private const val KEY_DASHBOARD_URL = "dashboard_url"
+        private const val KEY_ADMIN_PIN = "admin_pin"
+        private const val KEY_UNLOCK_TAPS = "unlock_taps"
+        private const val KEY_SETUP_COMPLETED = "setup_completed"
         private const val DEFAULT_DASHBOARD_URL = "http://homeassistant.local/le-dashboard"
-        private const val ADMIN_PIN = "2580"
-        private const val REQUIRED_UNLOCK_TAPS = 3
+        private const val DEFAULT_ADMIN_PIN = "0000"
+        private const val DEFAULT_UNLOCK_TAPS = 3
         private const val REINJECT_INTERVAL_MS = 1500L
         private const val CUSTOM_CSS_B64 = "LyogV2FsbC1tb3VudGVkIHRhYmxldCBvcHRpbWl6YXRpb24gZm9yIEhvbWUgQXNzaXN0YW50ICovCmh0bWwsIGJvZHkgewogIG92ZXJzY3JvbGwtYmVoYXZpb3I6IG5vbmUgIWltcG9ydGFudDsKICAtd2Via2l0LXVzZXItc2VsZWN0OiBub25lICFpbXBvcnRhbnQ7CiAgdXNlci1zZWxlY3Q6IG5vbmUgIWltcG9ydGFudDsKICAtd2Via2l0LXRvdWNoLWNhbGxvdXQ6IG5vbmUgIWltcG9ydGFudDsKICBzY3JvbGxiYXItd2lkdGg6IG5vbmUgIWltcG9ydGFudDsKfQoKOjotd2Via2l0LXNjcm9sbGJhciB7CiAgZGlzcGxheTogbm9uZSAhaW1wb3J0YW50Owp9CgovKiBIaWRlIExvdmVsYWNlIHRvcCB0b29sYmFyICYgbWVudSBkcmF3ZXIgYnV0dG9uIGZvciBwdXJlIGtpb3NrIGRpc3BsYXkgKi8KLmhhLWhlYWRlciwKYXBwLWhlYWRlciwKaGEtbWVudS1idXR0b24gewogIGRpc3BsYXk6IG5vbmUgIWltcG9ydGFudDsKfQoKLyogRW5sYXJnZSBjYXJkIHRvdWNoIHRhcmdldHMgJiBzaGFycGVuIGNvbnRyYXN0IGZvciB3YWxsIHZpZXdpbmcgKi8KaGEtY2FyZCB7CiAgYm9yZGVyLXJhZGl1czogMTZweCAhaW1wb3J0YW50OwogIHRyYW5zaXRpb246IHRyYW5zZm9ybSAxNDBtcyBjdWJpYy1iZXppZXIoMC4xNiwgMSwgMC4zLCAxKSAhaW1wb3J0YW50Owp9CgpoYS1jYXJkOmFjdGl2ZSB7CiAgdHJhbnNmb3JtOiBzY2FsZSgwLjk4NSkgIWltcG9ydGFudDsKfQ=="
         private const val CUSTOM_JS_B64 = "Ly8gV2FsbEtpb3NrIHJ1bnRpbWUgc2NyaXB0IChleGVjdXRlcyBhZnRlciBwYWdlIGxvYWQgJiBTUEEgbmF2aWdhdGlvbikKKGZ1bmN0aW9uICgpIHsKICBpZiAod2luZG93Ll9fd2FsbEtpb3NrSW5pdGlhbGl6ZWQpIHJldHVybjsKICB3aW5kb3cuX193YWxsS2lvc2tJbml0aWFsaXplZCA9IHRydWU7CgogIGNvbnNvbGUubG9nKCdbV2FsbEtpb3NrXSBSdW50aW1lIHNjcmlwdCBhdHRhY2hlZCcpOwoKICAvLyBBdXRvLXJldHVybiB0byBtYWluIGRhc2hib2FyZCBhZnRlciA5MHMgb2YgdG91Y2ggaW5hY3Rpdml0eQogIGNvbnN0IElETEVfVElNRU9VVF9NUyA9IDkwMDAwOwogIGxldCBpZGxlVGltZXIgPSBudWxsOwoKICBmdW5jdGlvbiByZXNldElkbGVUaW1lcigpIHsKICAgIGNsZWFyVGltZW91dChpZGxlVGltZXIpOwogICAgaWRsZVRpbWVyID0gc2V0VGltZW91dCgoKSA9PiB7CiAgICAgIGlmICh3aW5kb3cubG9jYXRpb24ucGF0aG5hbWUgIT09ICcvbG92ZWxhY2UvMCcgJiYgd2luZG93LmxvY2F0aW9uLnBhdGhuYW1lICE9PSAnLycpIHsKICAgICAgICBjb25zb2xlLmxvZygnW1dhbGxLaW9za10gSWRsZSB0aW1lb3V0IHJlYWNoZWQsIHJldHVybmluZyB0byBwcmltYXJ5IHZpZXcnKTsKICAgICAgICB3aW5kb3cuZGlzcGF0Y2hFdmVudChuZXcgQ3VzdG9tRXZlbnQoJ3dhbGxraW9zazppZGxlLXJlc2V0JykpOwogICAgICB9CiAgICB9LCBJRExFX1RJTUVPVVRfTVMpOwogIH0KCiAgWydwb2ludGVyZG93bicsICd0b3VjaHN0YXJ0JywgJ2tleWRvd24nXS5mb3JFYWNoKChldnQpID0+IHsKICAgIHdpbmRvdy5hZGRFdmVudExpc3RlbmVyKGV2dCwgcmVzZXRJZGxlVGltZXIsIHsgcGFzc2l2ZTogdHJ1ZSB9KTsKICB9KTsKCiAgcmVzZXRJZGxlVGltZXIoKTsKfSkoKTs="
@@ -96,19 +102,27 @@ class MainActivity : AppCompatActivity() {
         configureWebView(webView)
         rootLayout.addView(webView)
 
-        // Invisible top-right corner touch zone for admin PIN unlock
+        // Invisible touch zones in all four corners to open admin config screen
         val unlockZoneSizePx = (72 * resources.displayMetrics.density).toInt()
-        val adminUnlockHotspot = View(this).apply {
-            layoutParams = FrameLayout.LayoutParams(unlockZoneSizePx, unlockZoneSizePx, Gravity.TOP or Gravity.END)
-            setBackgroundColor(Color.TRANSPARENT)
-            setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_DOWN) {
-                    handleAdminCornerTap()
+        val cornerGravities = listOf(
+            Gravity.TOP or Gravity.START,
+            Gravity.TOP or Gravity.END,
+            Gravity.BOTTOM or Gravity.START,
+            Gravity.BOTTOM or Gravity.END
+        )
+        cornerGravities.forEachIndexed { cornerId, gravity ->
+            val hotspot = View(this).apply {
+                layoutParams = FrameLayout.LayoutParams(unlockZoneSizePx, unlockZoneSizePx, gravity)
+                setBackgroundColor(Color.TRANSPARENT)
+                setOnTouchListener { _, event ->
+                    if (event.action == MotionEvent.ACTION_DOWN) {
+                        handleAdminCornerTap(cornerId)
+                    }
+                    false // Allow underlying dashboard touches if needed
                 }
-                false // Allow underlying dashboard touches if needed
             }
+            rootLayout.addView(hotspot)
         }
-        rootLayout.addView(adminUnlockHotspot)
 
         setContentView(rootLayout)
 
@@ -127,6 +141,12 @@ class MainActivity : AppCompatActivity() {
 
         webView.loadUrl(getDashboardUrl())
         enforceKioskLockMode()
+
+        if (!isSetupCompleted()) {
+            rootLayout.post {
+                showConfigScreenDialog(isFirstSetup = true)
+            }
+        }
     }
 
     private fun getDashboardUrl(): String {
@@ -138,6 +158,42 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_DASHBOARD_URL, url)
+            .apply()
+    }
+
+    private fun getAdminPin(): String {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_ADMIN_PIN, DEFAULT_ADMIN_PIN) ?: DEFAULT_ADMIN_PIN
+    }
+
+    private fun saveAdminPin(pin: String) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_ADMIN_PIN, pin)
+            .apply()
+    }
+
+    private fun getUnlockTaps(): Int {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getInt(KEY_UNLOCK_TAPS, DEFAULT_UNLOCK_TAPS).coerceIn(1, 12)
+    }
+
+    private fun saveUnlockTaps(taps: Int) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_UNLOCK_TAPS, taps.coerceIn(1, 12))
+            .apply()
+    }
+
+    private fun isSetupCompleted(): Boolean {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_SETUP_COMPLETED, false)
+    }
+
+    private fun markSetupCompleted() {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SETUP_COMPLETED, true)
             .apply()
     }
 
@@ -317,18 +373,33 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun handleAdminCornerTap() {
+    private fun handleAdminCornerTap(cornerId: Int) {
         val now = System.currentTimeMillis()
-        if (now - lastCornerTapMs > 1500L) {
+        if (cornerId != activeCornerId || now - lastCornerTapMs > 1500L) {
+            activeCornerId = cornerId
             cornerTapCount = 0
         }
         lastCornerTapMs = now
         cornerTapCount++
 
-        if (cornerTapCount >= REQUIRED_UNLOCK_TAPS) {
+        if (cornerTapCount >= getUnlockTaps()) {
             cornerTapCount = 0
+            activeCornerId = -1
             showAdminPinDialog()
         }
+    }
+
+    private fun showFullscreenDialog(dialog: AlertDialog) {
+        dialog.window?.let { win ->
+            WindowCompat.setDecorFitsSystemWindows(win, false)
+            val controller = WindowInsetsControllerCompat(win, win.decorView)
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (true) controller.hide(WindowInsetsCompat.Type.statusBars())
+            if (true) controller.hide(WindowInsetsCompat.Type.navigationBars())
+        }
+        dialog.show()
+        hideSystemBars()
     }
 
     private fun showAdminPinDialog() {
@@ -347,13 +418,13 @@ class MainActivity : AppCompatActivity() {
         }
         container.addView(pinInput)
 
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("WallKiosk Admin")
             .setMessage("Enter unlock code to open kiosk configuration.")
             .setView(container)
             .setPositiveButton("Continue") { _, _ ->
-                if (pinInput.text.toString() == ADMIN_PIN) {
-                    showConfigScreenDialog()
+                if (pinInput.text.toString() == getAdminPin()) {
+                    showConfigScreenDialog(isFirstSetup = false)
                 } else {
                     Toast.makeText(this, "Incorrect PIN", Toast.LENGTH_SHORT).show()
                     hideSystemBars()
@@ -365,17 +436,30 @@ class MainActivity : AppCompatActivity() {
             .setOnCancelListener {
                 hideSystemBars()
             }
-            .show()
+            .create()
+
+        showFullscreenDialog(dialog)
     }
 
-    private fun showConfigScreenDialog() {
+    private fun showConfigScreenDialog(isFirstSetup: Boolean = false) {
         val dp = resources.displayMetrics.density
         val padH = (20 * dp).toInt()
         val padV = (12 * dp).toInt()
 
+        val scrollView = ScrollView(this)
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(padH, padV, padH, 0)
+        }
+        scrollView.addView(container)
+
+        if (isFirstSetup) {
+            val setupBanner = TextView(this).apply {
+                text = "First-time setup: Confirm your Home Assistant URL, corner tap count, and admin PIN (default: " + getAdminPin() + ")."
+                textSize = 12f
+                setPadding(0, 0, 0, (12 * dp).toInt())
+            }
+            container.addView(setupBanner)
         }
 
         val urlLabel = TextView(this).apply {
@@ -393,44 +477,119 @@ class MainActivity : AppCompatActivity() {
         }
         container.addView(urlInput)
 
-        val helperText = TextView(this).apply {
-            text = "Saved locally on this tablet and restored automatically after reboots."
-            textSize = 11f
-            setPadding(0, (6 * dp).toInt(), 0, 0)
+        val tapsLabel = TextView(this).apply {
+            text = "Corner Taps to Open Config (1–12)"
+            textSize = 13f
+            setPadding(0, (12 * dp).toInt(), 0, 0)
         }
-        container.addView(helperText)
+        container.addView(tapsLabel)
 
-        AlertDialog.Builder(this)
-            .setTitle("Kiosk Configuration")
-            .setView(container)
-            .setPositiveButton("Save & Load URL") { _, _ ->
-                val raw = urlInput.text.toString().trim()
-                if (raw.isNotEmpty()) {
-                    val normalized = if (raw.startsWith("http://") || raw.startsWith("https://")) {
-                        raw
-                    } else {
-                        "http://$raw"
-                    }
-                    saveDashboardUrl(normalized)
-                    webView.loadUrl(normalized)
-                    Toast.makeText(this, "Dashboard URL updated", Toast.LENGTH_SHORT).show()
-                }
-                hideSystemBars()
+        val tapsInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(getUnlockTaps().toString())
+        }
+        container.addView(tapsInput)
+
+        var isPinChangeMode = false
+        val pinChangeContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, (8 * dp).toInt(), 0, 0)
+        }
+
+        val newPinLabel = TextView(this).apply {
+            text = "New Admin PIN (digits)"
+            textSize = 13f
+        }
+        val newPinInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = "Enter new PIN"
+        }
+        val confirmPinLabel = TextView(this).apply {
+            text = "Confirm New PIN"
+            textSize = 13f
+            setPadding(0, (8 * dp).toInt(), 0, 0)
+        }
+        val confirmPinInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = "Re-enter new PIN"
+        }
+        pinChangeContainer.addView(newPinLabel)
+        pinChangeContainer.addView(newPinInput)
+        pinChangeContainer.addView(confirmPinLabel)
+        pinChangeContainer.addView(confirmPinInput)
+
+        val togglePinBtn = Button(this).apply {
+            text = "Change Admin PIN"
+            setOnClickListener {
+                isPinChangeMode = !isPinChangeMode
+                pinChangeContainer.visibility = if (isPinChangeMode) View.VISIBLE else View.GONE
+                text = if (isPinChangeMode) "Cancel PIN Change" else "Change Admin PIN"
             }
+        }
+        container.addView(togglePinBtn)
+        container.addView(pinChangeContainer)
+
+        val builder = AlertDialog.Builder(this)
+            .setTitle(if (isFirstSetup) "WallKiosk Initial Setup" else "Kiosk Configuration")
+            .setView(scrollView)
+            .setCancelable(!isFirstSetup)
+            .setPositiveButton("Save & Apply", null)
             .setNeutralButton("Exit Kiosk Mode") { _, _ ->
+                markSetupCompleted()
                 isKioskUnlocked = true
                 try {
                     stopLockTask()
                 } catch (_: Exception) {}
                 Toast.makeText(this, "Kiosk unlocked", Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Cancel") { _, _ ->
+
+        if (!isFirstSetup) {
+            builder.setNegativeButton("Cancel") { _, _ ->
                 hideSystemBars()
             }
-            .setOnCancelListener {
-                hideSystemBars()
+        }
+
+        val dialog = builder.create()
+        dialog.setOnDismissListener { hideSystemBars() }
+        showFullscreenDialog(dialog)
+
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (isPinChangeMode) {
+                val p1 = newPinInput.text.toString().trim()
+                val p2 = confirmPinInput.text.toString().trim()
+                if (p1.isEmpty()) {
+                    Toast.makeText(this, "Enter a new PIN or cancel PIN change", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (p1 != p2) {
+                    Toast.makeText(this, "New PINs do not match", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                saveAdminPin(p1)
             }
-            .show()
+
+            val parsedTaps = tapsInput.text.toString().trim().toIntOrNull()
+            if (parsedTaps != null) {
+                saveUnlockTaps(parsedTaps)
+            }
+
+            val raw = urlInput.text.toString().trim()
+            if (raw.isNotEmpty()) {
+                val normalized = if (raw.startsWith("http://") || raw.startsWith("https://")) {
+                    raw
+                } else {
+                    "http://$raw"
+                }
+                saveDashboardUrl(normalized)
+                webView.loadUrl(normalized)
+            }
+
+            markSetupCompleted()
+            Toast.makeText(this, "Kiosk configuration saved", Toast.LENGTH_SHORT).show()
+            dialog.dismiss()
+            hideSystemBars()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
