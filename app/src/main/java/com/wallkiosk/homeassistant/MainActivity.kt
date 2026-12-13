@@ -28,6 +28,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
@@ -45,9 +47,11 @@ class MainActivity : AppCompatActivity() {
     private var lastCornerTapMs = 0L
 
     companion object {
-        private const val DASHBOARD_URL = "http://homeassistant.local/le-dashboard"
+        private const val PREFS_NAME = "wallkiosk_prefs"
+        private const val KEY_DASHBOARD_URL = "dashboard_url"
+        private const val DEFAULT_DASHBOARD_URL = "http://homeassistant.local/le-dashboard"
         private const val ADMIN_PIN = "2580"
-        private const val REQUIRED_UNLOCK_TAPS = 5
+        private const val REQUIRED_UNLOCK_TAPS = 3
         private const val REINJECT_INTERVAL_MS = 1500L
         private const val CUSTOM_CSS_B64 = "LyogV2FsbC1tb3VudGVkIHRhYmxldCBvcHRpbWl6YXRpb24gZm9yIEhvbWUgQXNzaXN0YW50ICovCmh0bWwsIGJvZHkgewogIG92ZXJzY3JvbGwtYmVoYXZpb3I6IG5vbmUgIWltcG9ydGFudDsKICAtd2Via2l0LXVzZXItc2VsZWN0OiBub25lICFpbXBvcnRhbnQ7CiAgdXNlci1zZWxlY3Q6IG5vbmUgIWltcG9ydGFudDsKICAtd2Via2l0LXRvdWNoLWNhbGxvdXQ6IG5vbmUgIWltcG9ydGFudDsKICBzY3JvbGxiYXItd2lkdGg6IG5vbmUgIWltcG9ydGFudDsKfQoKOjotd2Via2l0LXNjcm9sbGJhciB7CiAgZGlzcGxheTogbm9uZSAhaW1wb3J0YW50Owp9CgovKiBIaWRlIExvdmVsYWNlIHRvcCB0b29sYmFyICYgbWVudSBkcmF3ZXIgYnV0dG9uIGZvciBwdXJlIGtpb3NrIGRpc3BsYXkgKi8KLmhhLWhlYWRlciwKYXBwLWhlYWRlciwKaGEtbWVudS1idXR0b24gewogIGRpc3BsYXk6IG5vbmUgIWltcG9ydGFudDsKfQoKLyogRW5sYXJnZSBjYXJkIHRvdWNoIHRhcmdldHMgJiBzaGFycGVuIGNvbnRyYXN0IGZvciB3YWxsIHZpZXdpbmcgKi8KaGEtY2FyZCB7CiAgYm9yZGVyLXJhZGl1czogMTZweCAhaW1wb3J0YW50OwogIHRyYW5zaXRpb246IHRyYW5zZm9ybSAxNDBtcyBjdWJpYy1iZXppZXIoMC4xNiwgMSwgMC4zLCAxKSAhaW1wb3J0YW50Owp9CgpoYS1jYXJkOmFjdGl2ZSB7CiAgdHJhbnNmb3JtOiBzY2FsZSgwLjk4NSkgIWltcG9ydGFudDsKfQ=="
         private const val CUSTOM_JS_B64 = "Ly8gV2FsbEtpb3NrIHJ1bnRpbWUgc2NyaXB0IChleGVjdXRlcyBhZnRlciBwYWdlIGxvYWQgJiBTUEEgbmF2aWdhdGlvbikKKGZ1bmN0aW9uICgpIHsKICBpZiAod2luZG93Ll9fd2FsbEtpb3NrSW5pdGlhbGl6ZWQpIHJldHVybjsKICB3aW5kb3cuX193YWxsS2lvc2tJbml0aWFsaXplZCA9IHRydWU7CgogIGNvbnNvbGUubG9nKCdbV2FsbEtpb3NrXSBSdW50aW1lIHNjcmlwdCBhdHRhY2hlZCcpOwoKICAvLyBBdXRvLXJldHVybiB0byBtYWluIGRhc2hib2FyZCBhZnRlciA5MHMgb2YgdG91Y2ggaW5hY3Rpdml0eQogIGNvbnN0IElETEVfVElNRU9VVF9NUyA9IDkwMDAwOwogIGxldCBpZGxlVGltZXIgPSBudWxsOwoKICBmdW5jdGlvbiByZXNldElkbGVUaW1lcigpIHsKICAgIGNsZWFyVGltZW91dChpZGxlVGltZXIpOwogICAgaWRsZVRpbWVyID0gc2V0VGltZW91dCgoKSA9PiB7CiAgICAgIGlmICh3aW5kb3cubG9jYXRpb24ucGF0aG5hbWUgIT09ICcvbG92ZWxhY2UvMCcgJiYgd2luZG93LmxvY2F0aW9uLnBhdGhuYW1lICE9PSAnLycpIHsKICAgICAgICBjb25zb2xlLmxvZygnW1dhbGxLaW9za10gSWRsZSB0aW1lb3V0IHJlYWNoZWQsIHJldHVybmluZyB0byBwcmltYXJ5IHZpZXcnKTsKICAgICAgICB3aW5kb3cuZGlzcGF0Y2hFdmVudChuZXcgQ3VzdG9tRXZlbnQoJ3dhbGxraW9zazppZGxlLXJlc2V0JykpOwogICAgICB9CiAgICB9LCBJRExFX1RJTUVPVVRfTVMpOwogIH0KCiAgWydwb2ludGVyZG93bicsICd0b3VjaHN0YXJ0JywgJ2tleWRvd24nXS5mb3JFYWNoKChldnQpID0+IHsKICAgIHdpbmRvdy5hZGRFdmVudExpc3RlbmVyKGV2dCwgcmVzZXRJZGxlVGltZXIsIHsgcGFzc2l2ZTogdHJ1ZSB9KTsKICB9KTsKCiAgcmVzZXRJZGxlVGltZXIoKTsKfSkoKTs="
@@ -121,8 +125,20 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        webView.loadUrl(DASHBOARD_URL)
+        webView.loadUrl(getDashboardUrl())
         enforceKioskLockMode()
+    }
+
+    private fun getDashboardUrl(): String {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_DASHBOARD_URL, DEFAULT_DASHBOARD_URL) ?: DEFAULT_DASHBOARD_URL
+    }
+
+    private fun saveDashboardUrl(url: String) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DASHBOARD_URL, url)
+            .apply()
     }
 
     private fun configureWindowFullscreen() {
@@ -152,7 +168,7 @@ class MainActivity : AppCompatActivity() {
             if (true) {
                 flags = flags or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             }
-            if (true) {
+            if (false) {
                 flags = flags or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
             }
             window.decorView.systemUiVisibility = flags
@@ -311,38 +327,107 @@ class MainActivity : AppCompatActivity() {
 
         if (cornerTapCount >= REQUIRED_UNLOCK_TAPS) {
             cornerTapCount = 0
-            showAdminDialog()
+            showAdminPinDialog()
         }
     }
 
-    private fun showAdminDialog() {
+    private fun showAdminPinDialog() {
+        val dp = resources.displayMetrics.density
+        val padH = (20 * dp).toInt()
+        val padV = (8 * dp).toInt()
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padH, padV, padH, 0)
+        }
+
         val pinInput = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             hint = "Enter Admin PIN"
         }
+        container.addView(pinInput)
 
         AlertDialog.Builder(this)
             .setTitle("WallKiosk Admin")
-            .setMessage("Enter PIN to exit kiosk lock or reload dashboard.")
-            .setView(pinInput)
-            .setPositiveButton("Unlock Kiosk") { _, _ ->
+            .setMessage("Enter unlock code to open kiosk configuration.")
+            .setView(container)
+            .setPositiveButton("Continue") { _, _ ->
                 if (pinInput.text.toString() == ADMIN_PIN) {
-                    isKioskUnlocked = true
-                    try {
-                        stopLockTask()
-                    } catch (_: Exception) {}
-                    Toast.makeText(this, "Kiosk unlocked", Toast.LENGTH_SHORT).show()
+                    showConfigScreenDialog()
                 } else {
                     Toast.makeText(this, "Incorrect PIN", Toast.LENGTH_SHORT).show()
+                    hideSystemBars()
                 }
-            }
-            .setNeutralButton("Reload HA") { _, _ ->
-                webView.loadUrl(DASHBOARD_URL)
             }
             .setNegativeButton("Cancel") { _, _ ->
                 hideSystemBars()
             }
-            .setOnDismissListener {
+            .setOnCancelListener {
+                hideSystemBars()
+            }
+            .show()
+    }
+
+    private fun showConfigScreenDialog() {
+        val dp = resources.displayMetrics.density
+        val padH = (20 * dp).toInt()
+        val padV = (12 * dp).toInt()
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padH, padV, padH, 0)
+        }
+
+        val urlLabel = TextView(this).apply {
+            text = "Home Assistant Dashboard URL"
+            textSize = 13f
+        }
+        container.addView(urlLabel)
+
+        val currentUrl = getDashboardUrl()
+        val urlInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            hint = "http://homeassistant.local:8123/lovelace/0"
+            setText(currentUrl)
+            setSelection(currentUrl.length)
+        }
+        container.addView(urlInput)
+
+        val helperText = TextView(this).apply {
+            text = "Saved locally on this tablet and restored automatically after reboots."
+            textSize = 11f
+            setPadding(0, (6 * dp).toInt(), 0, 0)
+        }
+        container.addView(helperText)
+
+        AlertDialog.Builder(this)
+            .setTitle("Kiosk Configuration")
+            .setView(container)
+            .setPositiveButton("Save & Load URL") { _, _ ->
+                val raw = urlInput.text.toString().trim()
+                if (raw.isNotEmpty()) {
+                    val normalized = if (raw.startsWith("http://") || raw.startsWith("https://")) {
+                        raw
+                    } else {
+                        "http://$raw"
+                    }
+                    saveDashboardUrl(normalized)
+                    webView.loadUrl(normalized)
+                    Toast.makeText(this, "Dashboard URL updated", Toast.LENGTH_SHORT).show()
+                }
+                hideSystemBars()
+            }
+            .setNeutralButton("Exit Kiosk Mode") { _, _ ->
+                isKioskUnlocked = true
+                try {
+                    stopLockTask()
+                } catch (_: Exception) {}
+                Toast.makeText(this, "Kiosk unlocked", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel") { _, _ ->
+                hideSystemBars()
+            }
+            .setOnCancelListener {
                 hideSystemBars()
             }
             .show()
