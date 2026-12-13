@@ -6,6 +6,8 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.http.SslError
 import android.os.Build
@@ -26,11 +28,13 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -48,16 +52,20 @@ class MainActivity : AppCompatActivity() {
     private var activeCornerId = -1
     private var cornerTapCount = 0
     private var lastCornerTapMs = 0L
+    private var activeConfigDialog: AlertDialog? = null
+    private var activeConfigLayoutUpdater: ((Int) -> Unit)? = null
 
     companion object {
         private const val PREFS_NAME = "wallkiosk_prefs"
         private const val KEY_DASHBOARD_URL = "dashboard_url"
         private const val KEY_ADMIN_PIN = "admin_pin"
         private const val KEY_UNLOCK_TAPS = "unlock_taps"
+        private const val KEY_ORIENTATION = "orientation_mode"
         private const val KEY_SETUP_COMPLETED = "setup_completed"
         private const val DEFAULT_DASHBOARD_URL = "http://homeassistant.local/le-dashboard"
         private const val DEFAULT_ADMIN_PIN = "0000"
         private const val DEFAULT_UNLOCK_TAPS = 3
+        private const val DEFAULT_ORIENTATION = "fullSensor"
         private const val REINJECT_INTERVAL_MS = 1500L
         private const val CUSTOM_CSS_B64 = "LyogV2FsbC1tb3VudGVkIHRhYmxldCBvcHRpbWl6YXRpb24gZm9yIEhvbWUgQXNzaXN0YW50ICovCmh0bWwsIGJvZHkgewogIG92ZXJzY3JvbGwtYmVoYXZpb3I6IG5vbmUgIWltcG9ydGFudDsKICAtd2Via2l0LXVzZXItc2VsZWN0OiBub25lICFpbXBvcnRhbnQ7CiAgdXNlci1zZWxlY3Q6IG5vbmUgIWltcG9ydGFudDsKICAtd2Via2l0LXRvdWNoLWNhbGxvdXQ6IG5vbmUgIWltcG9ydGFudDsKICBzY3JvbGxiYXItd2lkdGg6IG5vbmUgIWltcG9ydGFudDsKfQoKOjotd2Via2l0LXNjcm9sbGJhciB7CiAgZGlzcGxheTogbm9uZSAhaW1wb3J0YW50Owp9CgovKiBIaWRlIExvdmVsYWNlIHRvcCB0b29sYmFyICYgbWVudSBkcmF3ZXIgYnV0dG9uIGZvciBwdXJlIGtpb3NrIGRpc3BsYXkgKi8KLmhhLWhlYWRlciwKYXBwLWhlYWRlciwKaGEtbWVudS1idXR0b24gewogIGRpc3BsYXk6IG5vbmUgIWltcG9ydGFudDsKfQoKLyogRW5sYXJnZSBjYXJkIHRvdWNoIHRhcmdldHMgJiBzaGFycGVuIGNvbnRyYXN0IGZvciB3YWxsIHZpZXdpbmcgKi8KaGEtY2FyZCB7CiAgYm9yZGVyLXJhZGl1czogMTZweCAhaW1wb3J0YW50OwogIHRyYW5zaXRpb246IHRyYW5zZm9ybSAxNDBtcyBjdWJpYy1iZXppZXIoMC4xNiwgMSwgMC4zLCAxKSAhaW1wb3J0YW50Owp9CgpoYS1jYXJkOmFjdGl2ZSB7CiAgdHJhbnNmb3JtOiBzY2FsZSgwLjk4NSkgIWltcG9ydGFudDsKfQ=="
         private const val CUSTOM_JS_B64 = "Ly8gV2FsbEtpb3NrIHJ1bnRpbWUgc2NyaXB0IChleGVjdXRlcyBhZnRlciBwYWdlIGxvYWQgJiBTUEEgbmF2aWdhdGlvbikKKGZ1bmN0aW9uICgpIHsKICBpZiAod2luZG93Ll9fd2FsbEtpb3NrSW5pdGlhbGl6ZWQpIHJldHVybjsKICB3aW5kb3cuX193YWxsS2lvc2tJbml0aWFsaXplZCA9IHRydWU7CgogIGNvbnNvbGUubG9nKCdbV2FsbEtpb3NrXSBSdW50aW1lIHNjcmlwdCBhdHRhY2hlZCcpOwoKICAvLyBBdXRvLXJldHVybiB0byBtYWluIGRhc2hib2FyZCBhZnRlciA5MHMgb2YgdG91Y2ggaW5hY3Rpdml0eQogIGNvbnN0IElETEVfVElNRU9VVF9NUyA9IDkwMDAwOwogIGxldCBpZGxlVGltZXIgPSBudWxsOwoKICBmdW5jdGlvbiByZXNldElkbGVUaW1lcigpIHsKICAgIGNsZWFyVGltZW91dChpZGxlVGltZXIpOwogICAgaWRsZVRpbWVyID0gc2V0VGltZW91dCgoKSA9PiB7CiAgICAgIGlmICh3aW5kb3cubG9jYXRpb24ucGF0aG5hbWUgIT09ICcvbG92ZWxhY2UvMCcgJiYgd2luZG93LmxvY2F0aW9uLnBhdGhuYW1lICE9PSAnLycpIHsKICAgICAgICBjb25zb2xlLmxvZygnW1dhbGxLaW9za10gSWRsZSB0aW1lb3V0IHJlYWNoZWQsIHJldHVybmluZyB0byBwcmltYXJ5IHZpZXcnKTsKICAgICAgICB3aW5kb3cuZGlzcGF0Y2hFdmVudChuZXcgQ3VzdG9tRXZlbnQoJ3dhbGxraW9zazppZGxlLXJlc2V0JykpOwogICAgICB9CiAgICB9LCBJRExFX1RJTUVPVVRfTVMpOwogIH0KCiAgWydwb2ludGVyZG93bicsICd0b3VjaHN0YXJ0JywgJ2tleWRvd24nXS5mb3JFYWNoKChldnQpID0+IHsKICAgIHdpbmRvdy5hZGRFdmVudExpc3RlbmVyKGV2dCwgcmVzZXRJZGxlVGltZXIsIHsgcGFzc2l2ZTogdHJ1ZSB9KTsKICB9KTsKCiAgcmVzZXRJZGxlVGltZXIoKTsKfSkoKTs="
@@ -74,6 +82,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        applyRequestedOrientation(getOrientationMode())
         configureWindowFullscreen()
         applyKeepScreenOnAndBrightness()
 
@@ -195,6 +204,30 @@ class MainActivity : AppCompatActivity() {
             .edit()
             .putBoolean(KEY_SETUP_COMPLETED, true)
             .apply()
+    }
+
+    private fun getOrientationMode(): String {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_ORIENTATION, DEFAULT_ORIENTATION) ?: DEFAULT_ORIENTATION
+    }
+
+    private fun saveOrientationMode(mode: String) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_ORIENTATION, mode)
+            .apply()
+        applyRequestedOrientation(mode)
+    }
+
+    private fun applyRequestedOrientation(mode: String) {
+        requestedOrientation = when (mode) {
+            "fullSensor" -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            "user" -> ActivityInfo.SCREEN_ORIENTATION_USER
+            "sensorLandscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            "landscape" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            else -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        }
     }
 
     private fun configureWindowFullscreen() {
@@ -341,6 +374,26 @@ class MainActivity : AppCompatActivity() {
         """.trimIndent()
 
         webView.evaluateJavascript(bridgeScript, null)
+        syncWebOrientation(resources.configuration.orientation)
+    }
+
+    private fun syncWebOrientation(androidOrientation: Int) {
+        val mode = if (androidOrientation == Configuration.ORIENTATION_PORTRAIT) "portrait" else "landscape"
+        val script = """
+            (function() {
+              try {
+                var root = document.documentElement;
+                var prev = root.dataset.orientation;
+                root.dataset.orientation = '$mode';
+                root.classList.toggle('wallkiosk-landscape', '$mode' === 'landscape');
+                root.classList.toggle('wallkiosk-portrait', '$mode' === 'portrait');
+                if (prev && prev !== '$mode') {
+                  window.dispatchEvent(new CustomEvent('wallkiosk:orientationchange', { detail: { orientation: '$mode' } }));
+                }
+              } catch (e) {}
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script, null)
     }
 
     private fun enforceKioskLockMode() {
@@ -462,11 +515,27 @@ class MainActivity : AppCompatActivity() {
             container.addView(setupBanner)
         }
 
+        val leftPane = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val rightPane = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val fieldsRow = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        fieldsRow.addView(leftPane)
+        fieldsRow.addView(rightPane)
+        container.addView(fieldsRow)
+
         val urlLabel = TextView(this).apply {
             text = "Home Assistant Dashboard URL"
             textSize = 13f
         }
-        container.addView(urlLabel)
+        leftPane.addView(urlLabel)
 
         val currentUrl = getDashboardUrl()
         val urlInput = EditText(this).apply {
@@ -475,20 +544,46 @@ class MainActivity : AppCompatActivity() {
             setText(currentUrl)
             setSelection(currentUrl.length)
         }
-        container.addView(urlInput)
+        leftPane.addView(urlInput)
+
+        val orientationLabel = TextView(this).apply {
+            text = "Screen Orientation Mode"
+            textSize = 13f
+            setPadding(0, (12 * dp).toInt(), 0, (4 * dp).toInt())
+        }
+        leftPane.addView(orientationLabel)
+
+        val orientationValues = listOf("fullSensor", "user", "sensorLandscape", "portrait")
+        val orientationLabels = listOf(
+            "Auto-Switch (Device Orientation)",
+            "System Auto-Rotate",
+            "Locked Landscape",
+            "Locked Portrait"
+        )
+        val orientationSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                orientationLabels
+            )
+            val currentIdx = orientationValues.indexOf(getOrientationMode()).let {
+                if (it >= 0) it else 0
+            }
+            setSelection(currentIdx)
+        }
+        leftPane.addView(orientationSpinner)
 
         val tapsLabel = TextView(this).apply {
             text = "Corner Taps to Open Config (1–12)"
             textSize = 13f
-            setPadding(0, (12 * dp).toInt(), 0, 0)
         }
-        container.addView(tapsLabel)
+        rightPane.addView(tapsLabel)
 
         val tapsInput = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(getUnlockTaps().toString())
         }
-        container.addView(tapsInput)
+        rightPane.addView(tapsInput)
 
         var isPinChangeMode = false
         val pinChangeContainer = LinearLayout(this).apply {
@@ -527,8 +622,14 @@ class MainActivity : AppCompatActivity() {
                 text = if (isPinChangeMode) "Cancel PIN Change" else "Change Admin PIN"
             }
         }
-        container.addView(togglePinBtn)
-        container.addView(pinChangeContainer)
+        val toggleWrap = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = (10 * dp).toInt()
+        }
+        rightPane.addView(togglePinBtn, toggleWrap)
+        rightPane.addView(pinChangeContainer)
 
         val builder = AlertDialog.Builder(this)
             .setTitle(if (isFirstSetup) "WallKiosk Initial Setup" else "Kiosk Configuration")
@@ -551,8 +652,54 @@ class MainActivity : AppCompatActivity() {
         }
 
         val dialog = builder.create()
-        dialog.setOnDismissListener { hideSystemBars() }
+
+        fun updateConfigLayoutForOrientation(orientation: Int) {
+            val isLandscape = orientation == Configuration.ORIENTATION_LANDSCAPE
+            if (isLandscape) {
+                fieldsRow.orientation = LinearLayout.HORIZONTAL
+                leftPane.layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                ).apply {
+                    marginEnd = (16 * dp).toInt()
+                }
+                rightPane.layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
+            } else {
+                fieldsRow.orientation = LinearLayout.VERTICAL
+                leftPane.layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                rightPane.layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = (10 * dp).toInt()
+                }
+            }
+            val dm = resources.displayMetrics
+            val targetW = if (isLandscape) {
+                minOf((dm.widthPixels * 0.88).toInt(), (780 * dp).toInt())
+            } else {
+                minOf((dm.widthPixels * 0.92).toInt(), (480 * dp).toInt())
+            }
+            dialog.window?.setLayout(targetW, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
+        activeConfigDialog = dialog
+        activeConfigLayoutUpdater = ::updateConfigLayoutForOrientation
+        dialog.setOnDismissListener {
+            activeConfigDialog = null
+            activeConfigLayoutUpdater = null
+            hideSystemBars()
+        }
         showFullscreenDialog(dialog)
+        updateConfigLayoutForOrientation(resources.configuration.orientation)
 
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (isPinChangeMode) {
@@ -574,6 +721,9 @@ class MainActivity : AppCompatActivity() {
                 saveUnlockTaps(parsedTaps)
             }
 
+            val selectedOrientation = orientationValues.getOrElse(orientationSpinner.selectedItemPosition) { "fullSensor" }
+            saveOrientationMode(selectedOrientation)
+
             val raw = urlInput.text.toString().trim()
             if (raw.isNotEmpty()) {
                 val normalized = if (raw.startsWith("http://") || raw.startsWith("https://")) {
@@ -589,6 +739,15 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Kiosk configuration saved", Toast.LENGTH_SHORT).show()
             dialog.dismiss()
             hideSystemBars()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        hideSystemBars()
+        syncWebOrientation(newConfig.orientation)
+        if (activeConfigDialog?.isShowing == true) {
+            activeConfigLayoutUpdater?.invoke(newConfig.orientation)
         }
     }
 
