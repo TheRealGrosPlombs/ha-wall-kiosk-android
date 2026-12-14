@@ -10,6 +10,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
@@ -77,7 +78,7 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_ORIENTATION = "orientation_mode"
         private const val KEY_SOFTWARE_LAYER = "software_layer"
         private const val KEY_SETUP_COMPLETED = "setup_completed"
-        private const val DEFAULT_DASHBOARD_URL = "http://homeassistant.local:8123/lovelace/0"
+        private const val DEFAULT_DASHBOARD_URL = ""
         private const val DEFAULT_ADMIN_PIN = "0000"
         private const val DEFAULT_UNLOCK_TAPS = 3
         private const val DEFAULT_ORIENTATION = "fullSensor"
@@ -159,11 +160,12 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        loadDashboardUrl(getDashboardUrl())
-
-        if (!isSetupCompleted()) {
+        val initialUrl = getDashboardUrl().trim()
+        if (!isSetupCompleted() || initialUrl.isBlank()) {
+            webView?.loadUrl("about:blank")
             showConfigOverlay(isFirstSetup = true)
         } else {
+            loadDashboardUrl(initialUrl)
             enforceKioskLockMode()
         }
     }
@@ -198,10 +200,43 @@ class MainActivity : AppCompatActivity() {
         wv.setLayerType(layerType, null)
     }
 
+    private fun isMdnsLocalUrl(url: String): Boolean {
+        return try {
+            val host = Uri.parse(url).host ?: return false
+            host.equals("local", ignoreCase = true) || host.endsWith(".local", ignoreCase = true)
+        } catch (_: Throwable) {
+            url.contains(".local", ignoreCase = true)
+        }
+    }
+
     private fun loadDashboardUrl(url: String) {
+        val trimmed = url.trim()
+        webView?.stopLoading()
         hideWebErrorOverlay()
         lastWebErrorMessage = null
-        webView?.loadUrl(url)
+
+        if (trimmed.isEmpty()) {
+            webView?.loadUrl("about:blank")
+            if (configOverlay == null) {
+                showWebErrorOverlay(
+                    "No Dashboard URL Configured",
+                    "Tap Open Configuration to enter your Home Assistant LAN IP (e.g. http://192.168.1.50:8123)."
+                )
+            }
+            return
+        }
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && isMdnsLocalUrl(trimmed)) {
+            lastWebErrorMessage = "mDNS .local URL blocked on Android " + Build.VERSION.RELEASE
+            webView?.loadUrl("about:blank")
+            showWebErrorOverlay(
+                "mDNS (.local) Unsupported on Android " + Build.VERSION.RELEASE,
+                "Loading .local hostnames hangs Android 8.1 WebView. Tap Open Configuration and enter your Home Assistant LAN IP (e.g. http://192.168.1.50:8123)."
+            )
+            return
+        }
+
+        webView?.loadUrl(trimmed)
     }
 
     private fun getDashboardUrl(): String {
@@ -447,6 +482,10 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                if (url.isNullOrBlank() || url == "about:blank") {
+                    mainHandler.removeCallbacks(reInjectRunnable)
+                    return
+                }
                 injectStylesAndScripts()
                 mainHandler.removeCallbacks(reInjectRunnable)
                 mainHandler.postDelayed(reInjectRunnable, REINJECT_INTERVAL_MS)
@@ -585,6 +624,8 @@ class MainActivity : AppCompatActivity() {
         errorDetailText?.text = detail + "\n\n" + getDiagnosticSummary()
         errorOverlay?.visibility = View.VISIBLE
         errorOverlay?.bringToFront()
+        pinOverlay?.bringToFront()
+        configOverlay?.bringToFront()
     }
 
     private fun hideWebErrorOverlay() {
@@ -711,6 +752,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showAdminPinOverlay() {
         if (pinOverlay != null || configOverlay != null) return
+        webView?.stopLoading()
         val dp = resources.displayMetrics.density
 
         val scrim = FrameLayout(this).apply {
@@ -807,6 +849,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showConfigOverlay(isFirstSetup: Boolean = false) {
         if (configOverlay != null) return
+        webView?.stopLoading()
         val dp = resources.displayMetrics.density
 
         val scrim = FrameLayout(this).apply {
@@ -836,8 +879,7 @@ class MainActivity : AppCompatActivity() {
         scrollView.addView(contentCol)
         card.addView(scrollView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            0,
-            1f
+            LinearLayout.LayoutParams.WRAP_CONTENT
         ))
 
         val title = TextView(this).apply {
@@ -1037,6 +1079,12 @@ class MainActivity : AppCompatActivity() {
                 stopLockTask()
             } catch (_: Throwable) {}
             dismissConfigOverlay()
+            if (getDashboardUrl().isBlank()) {
+                showWebErrorOverlay(
+                    "No Dashboard URL Configured",
+                    "Tap Open Configuration to enter your Home Assistant LAN IP (e.g. http://192.168.1.50:8123)."
+                )
+            }
             Toast.makeText(this, "Kiosk unlocked", Toast.LENGTH_SHORT).show()
         }
         actionsBar.addView(exitBtn, LinearLayout.LayoutParams(
@@ -1055,6 +1103,23 @@ class MainActivity : AppCompatActivity() {
         }
 
         val saveBtn = createStyledButton("Save & Apply", "#0284C7") {
+            val rawUrl = urlInput.text.toString().trim()
+            if (rawUrl.isEmpty()) {
+                errorMsg.text = "Enter your Home Assistant URL (e.g. http://192.168.1.50:8123) or tap Exit Kiosk."
+                errorMsg.visibility = View.VISIBLE
+                return@createStyledButton
+            }
+            val normalizedUrl = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
+                rawUrl
+            } else {
+                "http://$rawUrl"
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && isMdnsLocalUrl(normalizedUrl)) {
+                errorMsg.text = "Android " + Build.VERSION.RELEASE + " does not resolve .local mDNS — enter your LAN IP (e.g. http://192.168.1.50:8123)."
+                errorMsg.visibility = View.VISIBLE
+                return@createStyledButton
+            }
+
             if (isPinChangeMode) {
                 val p1 = newPinInput.text.toString().trim()
                 val p2 = confirmPinInput.text.toString().trim()
@@ -1081,26 +1146,15 @@ class MainActivity : AppCompatActivity() {
             val selectedOrientation = orientationValues.getOrElse(orientationSpinner.selectedItemPosition) { "fullSensor" }
             saveOrientationMode(selectedOrientation)
 
-            val raw = urlInput.text.toString().trim()
-            if (raw.isNotEmpty()) {
-                val normalized = if (raw.startsWith("http://") || raw.startsWith("https://")) {
-                    raw
-                } else {
-                    "http://$raw"
-                }
-                saveDashboardUrl(normalized)
-                loadDashboardUrl(normalized)
-            } else {
-                loadDashboardUrl(getDashboardUrl())
-            }
-
+            saveDashboardUrl(normalizedUrl)
             markSetupCompleted()
             dismissConfigOverlay()
+            loadDashboardUrl(normalizedUrl)
             enforceKioskLockMode()
             Toast.makeText(this, "Kiosk configuration saved", Toast.LENGTH_SHORT).show()
         }
         actionsBar.addView(saveBtn)
-        card.addView(actionsBar)
+        contentCol.addView(actionsBar)
 
         fun updateConfigLayoutForOrientation(orientation: Int) {
             val isLandscape = orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -1130,7 +1184,6 @@ class MainActivity : AppCompatActivity() {
             val dm = resources.displayMetrics
             val maxW = if (isLandscape) minOf((dm.widthPixels * 0.90).toInt(), (780 * dp).toInt())
             else minOf((dm.widthPixels * 0.94).toInt(), (480 * dp).toInt())
-            val maxH = (dm.heightPixels * 0.90).toInt()
             card.layoutParams = FrameLayout.LayoutParams(
                 maxW,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -1138,14 +1191,8 @@ class MainActivity : AppCompatActivity() {
             )
             scrollView.layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
+                LinearLayout.LayoutParams.WRAP_CONTENT
             )
-            card.post {
-                if (card.height > maxH) {
-                    card.layoutParams = FrameLayout.LayoutParams(maxW, maxH, Gravity.CENTER)
-                }
-            }
         }
 
         scrim.addView(card)
